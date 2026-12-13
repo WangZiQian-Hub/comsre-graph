@@ -1,0 +1,11 @@
+# Windows / Python 3.11 / CPU. Create the Conda environment first.
+# Install with: python -m pip install -r requirement.txt
+# Keep NumPy on 1.x for compatibility with this scientific Python stack.
+--extra-index-url https://download.pytorch.org/whl/cpu
+
+torch==2.5.1+cpu
+numpy==1.26.4
+pandas==2.2.3
+scipy==1.13.1
+scikit-learn==1.5.2
+matplotlib==3.9.2
