@@ -17,7 +17,7 @@ from tasks import *
 # 新加模块：图构建相关函数
 from build_graphs import build_poi_graph, build_flow_graph, normalize_graph
 from graph_encoder import GraphEncoder, GraphDecoder
-from saif import SAIF
+from saif import SAIF, FrequencySAIF
 
 
 class Autoencoder(nn.Module):
@@ -134,20 +134,35 @@ def device_as(t1, t2):
 
 # 新添加模块：给一个视图使用的一套 IGAE + SAIF
 class GraphViewBranch(nn.Module):
-    def __init__(self, input_dim, latent_dim):
+    def __init__(self, input_dim, latent_dim, fusion='saif'):
         super().__init__()
 
+        # IGAE 图编码器
         self.encoder = GraphEncoder(input_dim, latent_dim)
-        self.saif = SAIF()
 
-        # sigmoid 后约为 0.10，每个分支各自学习一个门值。
-        self.gate_logit = nn.Parameter(torch.logit(torch.tensor(0.10)))
+        # B 版：高低频自适应融合 SAIF
+        if fusion == 'frequency':
+            self.saif = FrequencySAIF(latent_dim)
+            self.gate_logit = None
+        # A 版：原来的 SAIF 与门控残差融合
+        elif fusion =='saif':
+            self.saif = SAIF()
+            self.gate_logit = nn.Parameter(torch.logit(torch.tensor(0.10)))
+        else:
+            raise ValueError(f'Unknown fusion: {fusion}')
+        
 
     def forward(self, e, graph_x, adj):
+        # 1. 通过 IGAE 图编码器得到图表示 G_v
         g = self.encoder(graph_x, adj)   # IGAE 输出 G_v
+        # 2. 通过 SAIF 模块融合属性表示和图表示
         z_saif = self.saif(e, g, adj)    # SAIF 输出
 
-        # 门控残差融合
+        # 3. B版直接输出三通道自适应融合结果
+        if self.gate_logit is None:
+            return z_saif
+        
+        # A版：门控残差融合
         gate = torch.sigmoid(self.gate_logit)
         z = (1.0 - gate) * e + gate * z_saif   
         return z
@@ -203,9 +218,15 @@ class ComSRE(nn.Module):
         flow_dim = config['Autoencoder']['arch2'][0]  # 流量视图的输入维度, 即区域数量加1, xa:661
 
         # 初始化三个视图的图分支模块
-        self.poi_branch = GraphViewBranch(poi_dim, self.latent_dim)
-        self.out_branch = GraphViewBranch(flow_dim, self.latent_dim)
-        self.in_branch = GraphViewBranch(flow_dim, self.latent_dim)
+        # 获取图融合方式
+        fusion = config.get("fusion", "saif")
+        # POI 视图
+        self.poi_branch = GraphViewBranch(poi_dim, self.latent_dim, fusion)
+        # 流出视图
+        self.out_branch = GraphViewBranch(flow_dim, self.latent_dim, fusion)
+        # 流入视图
+        self.in_branch = GraphViewBranch(flow_dim, self.latent_dim, fusion)
+
 
     def to_device(self, device):
         """ to cuda if gpu is used """

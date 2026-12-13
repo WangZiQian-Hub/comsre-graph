@@ -20,6 +20,9 @@ parser.add_argument('--city', type=str, default='xa')
 parser.add_argument('--graph_ablation', type=str, default='A0', choices=['A0', 'A1', 'A2', 'A3'], help='graph ablation experiment')
 # 新添加：控制随机种子
 parser.add_argument('--seed', type=int, default=42, help='random seed for reproducibility')
+# 新添加：选择图融合方式
+parser.add_argument('--fusion', type=str, default='saif', choices=['saif', 'frequency'], help='graph fusion method')
+
 
 args = parser.parse_args()
 
@@ -31,6 +34,7 @@ def main():
     # 新添加
     config['graph_ablation'] = args.graph_ablation
     config['seed'] = args.seed
+    config['fusion'] = args.fusion
 
     # Environments
     warnings.filterwarnings("ignore")
@@ -52,6 +56,7 @@ def main():
     print("=" * 60)
     print("City:", config['city'])
     print("Graph Ablation:", config['graph_ablation'])
+    print("Fusion:", config['fusion'])
     print("Random seed:", config['seed'])
     print("Learning rate:", config[args.city]['lr'])
     print("POI k:", config['training']['poi_k'])
